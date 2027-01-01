@@ -191,39 +191,4 @@ avg_auc_all<-np.array(avg_auc_all)
 ```
 
 
-## 5. Interpretation of the PathHDNN model
 
-To further clarify the decision-making process of PathHDNN and identify important genes or pathways influencing immunotherapy response prediction, SHapley Additive exPlannations (**SHAP**) algorithm was employed to interpret the PathHDNN model.
-
-The code for calculating **SHAP value** is in the file ``model_explain.py`` which located at folder ``PathHDNN/``.
-
-```sh
-fixed_path="./data"
-os.makedirs(fixed_path, exist_ok=True)
-with zipfile.ZipFile("./data/144_train_model.zip", "r") as zip_ref:
-    zip_ref.extractall(fixed_path)
-binn= joblib.load("./data/train_model.joblib")
-input_data = pd.read_csv("./data/SKCM144/pre-processing/brca_maf13.txt",sep="\t");
-design_matrix = pd.read_csv('./data/SKCM144/pre-processing/sample_data13.txt',sep="\t")
-protein_matrix = fit_data_matrix_to_network_input(input_data, features=binn.features)
-X, y = generate_data(protein_matrix, design_matrix=design_matrix)
-
-from binn import BINNExplainer
-torch.manual_seed(0)
-explainer = BINNExplainer(binn)
-test_data = torch.Tensor(X)
-background_data = torch.Tensor(X)
-torch.manual_seed(0)
-importance_df = explainer.explain(test_data, background_data)
-from binn.importance_network import ImportanceNetwork
-import kaleido
-IG = ImportanceNetwork(importance_df,norm_method=False)
-IG.plot_complete_sankey(show_top_n=10,multiclass=False, savename='./test.pdf', node_cmap='Reds', edge_cmap='Reds')
-query_node="TP53_mut"
-IG.plot_subgraph_sankey(query_node, upstream=False, savename='./TP53_mut.pdf', cmap='Reds')
-IG.plot_subgraph_sankey("JAK2_mut", upstream=False, savename='./JAK2_mut.pdf', cmap='Reds')
-```
-A complete sankey
-![alt text](image/test.jpg "test")
-Subgraph
-![alt text](image/TP53_mut.jpg "TP53_mut")
