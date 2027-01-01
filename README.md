@@ -173,7 +173,7 @@ def predict_proba(data):
     logits = binn(inputs)
     prob_1 = logits.softmax(dim=1)[:, 1:2]
     return torch.cat([logits, prob_1], dim=1).cpu().numpy()
-
+a_144 = design_matrix.sort_values("group", kind="stable")["sample"].tolist()
 b = predict_proba(X)
 fpr,tpr,thersholds=roc_curve(y, b[:, 2])
 roc_auc=auc(fpr,tpr)
