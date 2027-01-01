@@ -44,7 +44,7 @@ This study trained **PathHDNN** models for different immunotherapy inhibitors se
 
 **3. Output**: Get the best trained model. The models used in this paper are located at folder ``data/``,named ``pre-trained model/``.
 ```sh
-from binn import BINN, Network, SuperLogger,BINNExplainer,ImportanceNetwork;
+from binn import BINN, Network
 import pandas as pd;
 from sklearn import preprocessing;
 import numpy as np;
@@ -55,6 +55,9 @@ import torch.nn.functional as F
 from sklearn.metrics import roc_curve,auc
 import matplotlib.pyplot as plt
 import joblib
+from torch.utils.data import DataLoader, Subset
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import roc_auc_score
 
 def fit_data_matrix_to_network_input(data_matrix: pd.DataFrame, features, feature_column="Protein") -> pd.DataFrame:
     nr_features_in_matrix = len(data_matrix.index)
@@ -78,7 +81,6 @@ def generate_data(data_matrix: pd.DataFrame, design_matrix: pd.DataFrame):
     df2 = data_matrix[GroupTwoCols].T
     y = np.array([0 for _ in GroupOneCols] + [1 for _ in GroupTwoCols])
     X = pd.concat([df1, df2]).fillna(0).to_numpy()
-    X = preprocessing.StandardScaler().fit_transform(X)
     return X, y
 
 
@@ -98,11 +100,26 @@ torch.manual_seed(0)
 dataloader = torch.utils.data.DataLoader(dataset, batch_size=36, shuffle=True,drop_last=False,num_workers=0)
 
 a=tuple([tuple(e) for e in X])
-optimizer = binn.configure_optimizers()[0][0]
+optimizers, schedulers = binn.configure_optimizers()
+optimizer = optimizers[0]
+scheduler = schedulers[0]["scheduler"]
 num_epochs =10000
 avg_loss_all = [];avg_auc_all = [];avg_auc_all1 = [];avg_auc_all2 = [];avg_auc_all3 = []
 i=0
-torch.manual_seed(0)
+torch.manual_seed(666)
+
+dataset = dataloader.dataset
+train_indices, val_indices = train_test_split(
+                range(len(dataset)),
+                test_size=0.2,
+                stratify=y,
+                random_state=42,
+)
+train_set = Subset(dataset, train_indices)
+val_set = Subset(dataset, val_indices)
+train_loader = DataLoader(train_set, batch_size=dataloader.batch_size, shuffle=True)
+val_loader = DataLoader(val_set, batch_size=dataloader.batch_size, shuffle=False)
+best_val_loss = float("inf")
 for epoch in range(num_epochs):
     i=i+1
     if (i%1000) ==0:
@@ -110,7 +127,8 @@ for epoch in range(num_epochs):
     binn.train() 
     total_loss = 0
     total_auc = 0
-    for batch_idx, (inputs, targets) in enumerate(dataloader):
+    train_targets, train_scores = [], []
+    for batch_idx, (inputs, targets) in enumerate(train_loader):
         inputs = inputs.to(binn.device).type(torch.float32)
         targets = targets.to(binn.device).type(torch.LongTensor)
         optimizer.zero_grad()
@@ -118,50 +136,57 @@ for epoch in range(num_epochs):
         loss = F.cross_entropy(output, targets)
         loss.backward()
         optimizer.step()
-        total_loss = total_loss + loss.item()
-        outputs=output[:,1].detach().numpy()
-        fpr,tpr,thersholds=roc_curve(targets, outputs)
-        roc_auc= auc(fpr,tpr)
-        total_auc = total_auc + roc_auc
+        total_loss += loss.item() * targets.size(0)
+        train_targets.extend(targets.cpu().tolist())
+        train_scores.extend(output.detach().softmax(dim=1)[:, 1].cpu().tolist())
         
-    avg_loss=total_loss/(len(dataloader))
-    avg_auc=total_auc/(len(dataloader))
-    if i==6412:
-       #torch.save(binn,"./data/44_train_model.pt")
-       b=binn.predict_step(torch.tensor(a,dtype=torch.float32),1)
-       fpr,tpr,thersholds=roc_curve(y,b[:,1].detach().numpy())
-       roc_auc=auc(fpr,tpr)
-       avg_auc_all.append(roc_auc)
-       b=pd.DataFrame(b.detach().numpy())
-       b.index=a_144
-       #b.to_csv('./data/output_144.csv')
-    #    plt.figure(figsize=(5, 5))
-    #    plt.plot(fpr, tpr, 
-    #             lw=2, label='114_train (area = %0.3f)' % roc_auc, linestyle='-') 
-    #    plt.plot(fpr1, tpr1,
-    #             lw=2, label='110_test (area = %0.3f)' % roc_auc1, linestyle='--')
-    #    plt.plot(fpr2, tpr2, 
-    #             lw=2, label='60_test (area = %0.3f)' % roc_auc2, linestyle='-') 
-    #    plt.plot(fpr3, tpr3, 
-    #             lw=2, label='30_test (area = %0.3f)' % roc_auc3, linestyle='--')
+    avg_loss = total_loss / len(train_set)
+    avg_auc = roc_auc_score(train_targets, train_scores)
+    binn.eval()
+    total_val_loss = 0
+    val_targets, val_scores = [], []
 
-    #    plt.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
-    #    plt.xlim([-0.02, 1.05])
-    #    plt.ylim([-0.02, 1.05])
-    #    plt.xlabel('1 - Specificity')
-    #    plt.ylabel('Sensitivity')
-    #    plt.title('ROC')
-    #    plt.legend(loc="lower right")
-    #    plt.savefig("./data/144_train.pdf")   
-    else:
-        b=binn.predict_step(torch.tensor(a,dtype=torch.float32),1)
-        fpr,tpr,thersholds=roc_curve(y,b[:,1].detach().numpy())
-        roc_auc=auc(fpr,tpr)
-        avg_auc_all.append(roc_auc)
+    with torch.no_grad():
+        for inputs, targets in val_loader:
+            inputs = inputs.to(binn.device, dtype=torch.float32)
+            targets = targets.to(binn.device, dtype=torch.long)
+
+            output = binn(inputs)
+            loss = F.cross_entropy(output, targets)
+
+            total_val_loss += loss.item() * targets.size(0)
+            val_targets.extend(targets.cpu().tolist())
+            val_scores.extend(output.softmax(dim=1)[:, 1].cpu().tolist())
+
+    val_loss = total_val_loss / len(val_set)
+    scheduler.step(val_loss)
+    val_auc = roc_auc_score(val_targets, val_scores)
+    if val_loss < best_val_loss:
+        best_val_loss = val_loss
+        joblib.dump(binn, "./data/110_train_model.joblib")
+
+binn = joblib.load("./data/110_train_model.joblib")
+binn.eval()
+@torch.no_grad()
+def predict_proba(data):
+    inputs = torch.as_tensor(data, dtype=torch.float32, device=binn.device)
+    logits = binn(inputs)
+    prob_1 = logits.softmax(dim=1)[:, 1:2]
+    return torch.cat([logits, prob_1], dim=1).cpu().numpy()
+
+b = predict_proba(X)
+fpr,tpr,thersholds=roc_curve(y[train_indices], b[train_indices, 2])
+roc_auc=auc(fpr,tpr)
+avg_auc_all.append(roc_auc)
+b = pd.DataFrame(b, index=a_110, columns=["0", "1", "prob_1"]) 
+b1=predict_proba(test_input1)
+fpr1,tpr1,thersholds1=roc_curve(test_group1, b1[:, 2])
+roc_auc1=auc(fpr1,tpr1)
+avg_auc_all1.append(roc_auc1)
+b1=pd.DataFrame(b1, index=a_60, columns=["0", "1", "prob_1"])
 
 avg_auc_all<-np.array(avg_auc_all)
-# new_list = [x for x in [avg_auc_all]]
-# np.savetxt("./data/performance_144.txt",new_list,delimiter='\t')
+
 
 ```
 
