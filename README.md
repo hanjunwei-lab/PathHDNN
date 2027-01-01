@@ -163,9 +163,9 @@ for epoch in range(num_epochs):
     val_auc = roc_auc_score(val_targets, val_scores)
     if val_loss < best_val_loss:
         best_val_loss = val_loss
-        joblib.dump(binn, "./data/110_train_model.joblib")
+        joblib.dump(binn, "./data/144_train_model.joblib")
 
-binn = joblib.load("./data/110_train_model.joblib")
+binn = joblib.load("./data/144_train_model.joblib")
 binn.eval()
 @torch.no_grad()
 def predict_proba(data):
@@ -175,15 +175,11 @@ def predict_proba(data):
     return torch.cat([logits, prob_1], dim=1).cpu().numpy()
 
 b = predict_proba(X)
-fpr,tpr,thersholds=roc_curve(y[train_indices], b[train_indices, 2])
+fpr,tpr,thersholds=roc_curve(y, b[:, 2])
 roc_auc=auc(fpr,tpr)
 avg_auc_all.append(roc_auc)
-b = pd.DataFrame(b, index=a_110, columns=["0", "1", "prob_1"]) 
-b1=predict_proba(test_input1)
-fpr1,tpr1,thersholds1=roc_curve(test_group1, b1[:, 2])
-roc_auc1=auc(fpr1,tpr1)
-avg_auc_all1.append(roc_auc1)
-b1=pd.DataFrame(b1, index=a_60, columns=["0", "1", "prob_1"])
+b = pd.DataFrame(b, index=a_144, columns=["0", "1", "prob_1"]) 
+
 
 avg_auc_all<-np.array(avg_auc_all)
 
