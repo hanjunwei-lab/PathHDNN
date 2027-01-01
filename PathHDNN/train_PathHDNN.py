@@ -149,7 +149,7 @@ def predict_proba(data):
     return torch.cat([logits, prob_1], dim=1).cpu().numpy()
 
 b = predict_proba(X)
-fpr,tpr,thersholds=roc_curve(y[train_indices], b[train_indices, 2])
+fpr,tpr,thersholds=roc_curve(y, b[:, 2])
 roc_auc=auc(fpr,tpr)
 avg_auc_all.append(roc_auc)
 b = pd.DataFrame(b, index=a_110, columns=["0", "1", "prob_1"])
