@@ -162,7 +162,7 @@ roc_auc1=auc(fpr1,tpr1)
 avg_auc_all1.append(roc_auc1)
 b1=pd.DataFrame(b1, index=a_60, columns=["0", "1", "prob_1"])
 
-#    b2.to_csv('./data/output_60.csv')
+#    b1.to_csv('./data/output_60.csv')
 
 plt.figure(figsize=(5, 5))
 plt.plot(fpr, tpr, lw=2, label='110_train (area = %0.3f)' % roc_auc, linestyle='-') 
