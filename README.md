@@ -181,7 +181,6 @@ avg_auc_all.append(roc_auc)
 b = pd.DataFrame(b, index=a_144, columns=["0", "1", "prob_1"]) 
 
 
-avg_auc_all<-np.array(avg_auc_all)
 
 
 ```
