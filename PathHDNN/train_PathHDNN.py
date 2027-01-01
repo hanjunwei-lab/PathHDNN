@@ -52,7 +52,7 @@ protein_matrix = fit_data_matrix_to_network_input(input_data, features=binn.feat
 X, y = generate_data(protein_matrix, design_matrix=design_matrix)
 dataset = torch.utils.data.TensorDataset(torch.tensor(X, dtype=torch.float64),torch.tensor(y, dtype=torch.float64))
 torch.manual_seed(666)
-dataloader = torch.utils.data.DataLoader(dataset, batch_size=27, shuffle=True,drop_last=False,num_workers=0)
+dataloader = torch.utils.data.DataLoader(dataset, batch_size=36, shuffle=True,drop_last=False,num_workers=0)
 
 test_da1=pd.read_csv('./data/SKCM60/pre-processing/test_data_12.txt',sep="\t")
 test_sam1=pd.read_csv('./data/SKCM60/pre-processing/sample_test_12.txt',sep="\t")
